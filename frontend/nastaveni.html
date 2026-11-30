@@ -194,17 +194,48 @@
                     </div>
                 </section>
             </form>
+
+            <!-- ───────────── Ruční spuštění ─────────────
+                 Samostatný formulář — vnořený do hlavního by nešel. Spustí scraper
+                 s naposledy uloženým nastavením, neuložené změny výš se nepoužijí.
+                 Po odeslání se tlačítko zablokuje, ať dvojklik nespustí dva runy. -->
+            <form method="POST" action="/scrape-now" class="mt-5" x-data="{ odeslano: false }" @submit="odeslano = true">
+                <section class="overflow-hidden rounded-xl border border-line bg-white">
+
+                    <div class="border-b border-line px-5 py-4">
+                        <h2 class="text-sm font-semibold">Ruční spuštění</h2>
+                        <p class="mt-1 text-xs text-faint">Spustí Apify scraper hned teď s uloženým nastavením. Nové provozovny se objeví, až run doběhne.</p>
+                    </div>
+
+                    <div class="flex flex-col gap-2 px-5 py-4 lg:flex-row lg:items-center lg:gap-4">
+                        <button type="submit" :disabled="odeslano"
+                                class="h-9 w-full rounded-lg bg-brand px-4 text-xs font-semibold text-white transition hover:bg-brand-dark disabled:cursor-wait disabled:opacity-60 lg:w-auto">
+                            <span x-show="!odeslano">Scrapovat teď</span>
+                            <span x-show="odeslano" x-cloak>Spouštím…</span>
+                        </button>
+                        <p class="text-[11px] text-faint">Neuložené změny ve formuláři výš se nepoužijí — nejdřív je uložte.</p>
+                    </div>
+                </section>
+            </form>
         </main>
     </div>
 
     <!-- ───────────── Toast ─────────────
          Vysune se shora, po chvíli sám zmizí; kliknutím jde zavřít dřív.
          set_global (ne set) — hodnoty ze vnořeného if musí být vidět i za ním. -->
-    {% if ulozeno or chyba %}
+    {% if ulozeno or spusteno or chyba %}
         {% if ulozeno %}
             {% set_global toast_styl = "border-brand/30 bg-brand-tint text-brand-dark" %}
             {% set_global toast_text = "Nastavení bylo uloženo." %}
             {% set_global toast_trvani = 3500 %}
+        {% elif spusteno %}
+            {% set_global toast_styl = "border-brand/30 bg-brand-tint text-brand-dark" %}
+            {% set_global toast_text = "Scraper byl spuštěn. Nové provozovny přibudou, až Apify run doběhne." %}
+            {% set_global toast_trvani = 5000 %}
+        {% elif chyba == "scrape" %}
+            {% set_global toast_styl = "border-red-200 bg-red-50 text-red-700" %}
+            {% set_global toast_text = "Scraper se nepodařilo spustit. Zkuste to prosím znovu." %}
+            {% set_global toast_trvani = 7000 %}
         {% elif chyba == "lokace" %}
             {% set_global toast_styl = "border-red-200 bg-red-50 text-red-700" %}
             {% set_global toast_text = "Takovou lokaci se na OpenStreetMap nepodařilo najít. Zkontrolujte překlep — nic nebylo uloženo." %}

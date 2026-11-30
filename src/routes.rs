@@ -8,7 +8,7 @@ use axum::{
 use tokio_cron_scheduler::Job;
 use chrono_tz::Europe::Prague;
 use tracing::{info, warn,error};
-use std::{collections::{BTreeSet, HashMap, HashSet}, error::Error, sync::LazyLock, time::{Duration, Instant}};
+use std::{collections::{BTreeSet, HashMap, HashSet}, eprintln, error::Error, sync::LazyLock, time::{Duration, Instant}};
 use tower_sessions::Session;
 use serde_json::{
     Value,
@@ -487,7 +487,7 @@ fn do_xml(data: &[ProvozovnaExport]) -> Result<Vec<u8>, quick_xml::SeError> {
 /// Rozmezí pro `max_kontaktu`. Nula by actor spustila naprázdno, horní
 /// hranice brzdí překlep, který by spálil kredit na Apify.
 pub const MIN_KONTAKTU: i32 = 1;
-pub const MAX_KONTAKTU: i32 = 50;
+pub const MAX_KONTAKTU: i32 = 100;
 
 /// Konfigurace scraperu z řádku scraper_config (id = 1).
 pub struct ScraperConfig {
@@ -600,6 +600,7 @@ fn render_nastaveni(
     max_kontaktu: i32,
     cron_enabled: bool,
     ulozeno: bool,
+    spusteno: bool,
     chyba: &str,
 ) -> Html<String> {
     let mut vyrazy = vyrazy.to_vec();
@@ -618,6 +619,7 @@ fn render_nastaveni(
         max_kontaktu_limit => &MAX_KONTAKTU,
         cron_enabled => &cron_enabled,
         ulozeno => &ulozeno,
+        spusteno => &spusteno,
         chyba => &chyba
     };
 
@@ -659,6 +661,7 @@ pub async fn nastaveni_page(
         max_kontaktu,
         cron_enabled,
         params.contains_key("ulozeno"),
+        params.contains_key("spusteno"),
         params.get("chyba").map(String::as_str).unwrap_or_default(),
     )
 }
@@ -696,7 +699,7 @@ pub async fn nastaveni_save(
         Some(n) if (MIN_KONTAKTU..=MAX_KONTAKTU).contains(&n) => n,
         jiny => {
             let zobraz = jiny.unwrap_or(30);
-            return render_nastaveni(&state, &lokace, &vyrazy, zobraz, cron_enabled, false, "pocet").into_response();
+            return render_nastaveni(&state, &lokace, &vyrazy, zobraz, cron_enabled, false, false, "pocet").into_response();
         }
     };
 
@@ -704,18 +707,18 @@ pub async fn nastaveni_save(
     // Při neúspěchu se stránka vykreslí rovnou (ne redirect), aby uživatel nepřišel o rozepsané hodnoty.
     if !lokace.is_empty() {
         if lokace.chars().count() > MAX_DELKA_LOKACE {
-            return render_nastaveni(&state, &lokace, &vyrazy, max_kontaktu, cron_enabled, false, "lokace").into_response();
+            return render_nastaveni(&state, &lokace, &vyrazy, max_kontaktu, cron_enabled, false, false, "lokace").into_response();
         }
 
         match overit_lokaci(&state, &lokace).await {
             Ok(true) => {}
             Ok(false) => {
                 println!("Lokace '{}' nebyla na Nominatimu nalezena", lokace);
-                return render_nastaveni(&state, &lokace, &vyrazy, max_kontaktu, cron_enabled, false, "lokace").into_response();
+                return render_nastaveni(&state, &lokace, &vyrazy, max_kontaktu, cron_enabled, false, false, "lokace").into_response();
             }
             Err(e) => {
                 eprintln!("Ověření lokace '{}' selhalo: {:?}", lokace, e);
-                return render_nastaveni(&state, &lokace, &vyrazy, max_kontaktu, cron_enabled, false, "overeni").into_response();
+                return render_nastaveni(&state, &lokace, &vyrazy, max_kontaktu, cron_enabled, false, false, "overeni").into_response();
             }
         }
     }
@@ -899,6 +902,19 @@ pub fn run_cron_job(state: AppState) -> Result<Job> {
     Ok(job)
 } 
 
+pub async fn scrape_now(State(state): State<AppState>) -> impl IntoResponse {
+    match run_actor(&state).await {
+        Ok(()) => {
+            println!("run_actor doběhl v scrape_now");
+            Redirect::to("/nastaveni?spusteno=1")
+        }
+        Err(e) => {
+            eprintln!("run_actor selhal v scrape_now: {:?}", e);
+            Redirect::to("/nastaveni?chyba=scrape")
+        }
+    }
+}
+
 pub async fn run_actor(state: &AppState) -> Result<(), Box<dyn Error>> {
 
     println!("Spuštění cron jobu, načtení výrazů a lokace");
@@ -952,7 +968,6 @@ pub async fn run_actor(state: &AppState) -> Result<(), Box<dyn Error>> {
         "categoryFilterWords": [
             "cannabis club",
             "cannabis store",
-            "vaporizer store"
         ],
         "placeMinimumStars": "threeAndHalf",
     });
