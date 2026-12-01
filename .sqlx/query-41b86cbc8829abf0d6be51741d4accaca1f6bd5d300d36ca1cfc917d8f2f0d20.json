@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT lokace, max_kontaktu, cron_enabled,\n               vyraz1, vyraz2, vyraz3, vyraz4, vyraz5,\n               vyraz6, vyraz7, vyraz8, vyraz9, vyraz10\n        FROM scraper_config\n        WHERE id = $1\n        ",
+  "query": "\n        SELECT lokace, max_kontaktu, cron_enabled, kategorie,\n               vyraz1, vyraz2, vyraz3, vyraz4, vyraz5,\n               vyraz6, vyraz7, vyraz8, vyraz9, vyraz10\n        FROM scraper_config\n        WHERE id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -20,51 +20,56 @@
       },
       {
         "ordinal": 3,
+        "name": "kategorie",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 4,
         "name": "vyraz1",
         "type_info": "Text"
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "vyraz2",
         "type_info": "Text"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "vyraz3",
         "type_info": "Text"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "vyraz4",
         "type_info": "Text"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "vyraz5",
         "type_info": "Text"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "vyraz6",
         "type_info": "Text"
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "vyraz7",
         "type_info": "Text"
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "vyraz8",
         "type_info": "Text"
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "vyraz9",
         "type_info": "Text"
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "vyraz10",
         "type_info": "Text"
       }
@@ -75,6 +80,7 @@
       ]
     },
     "nullable": [
+      false,
       false,
       false,
       false,
@@ -90,5 +96,5 @@
       true
     ]
   },
-  "hash": "fd450b1a9d18d0d450266e4e24e14afc5802031cb5ad5a0bc47e198a1664d3af"
+  "hash": "41b86cbc8829abf0d6be51741d4accaca1f6bd5d300d36ca1cfc917d8f2f0d20"
 }

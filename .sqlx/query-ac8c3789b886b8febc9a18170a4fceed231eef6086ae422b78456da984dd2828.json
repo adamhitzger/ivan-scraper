@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE scraper_config\n        SET lokace  = COALESCE(NULLIF($2, ''), lokace),\n            vyraz1  = $3,\n            vyraz2  = $4,\n            vyraz3  = $5,\n            vyraz4  = $6,\n            vyraz5  = $7,\n            vyraz6  = $8,\n            vyraz7  = $9,\n            vyraz8  = $10,\n            vyraz9  = $11,\n            vyraz10 = $12,\n            max_kontaktu = $13,\n            cron_enabled = $14,\n            kategorie = $15,\n            updated_at = NOW()\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int4",
+        "Bool",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ac8c3789b886b8febc9a18170a4fceed231eef6086ae422b78456da984dd2828"
+}

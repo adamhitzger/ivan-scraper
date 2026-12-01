@@ -8,7 +8,7 @@ use axum::{
 use tokio_cron_scheduler::Job;
 use chrono_tz::Europe::Prague;
 use tracing::{info, warn,error};
-use std::{collections::{BTreeSet, HashMap, HashSet}, eprintln, error::Error, sync::LazyLock, time::{Duration, Instant}};
+use std::{collections::{BTreeSet, HashMap, HashSet}, eprintln, error::Error, println, sync::LazyLock, time::{Duration, Instant}};
 use tower_sessions::Session;
 use serde_json::{
     Value,
@@ -489,6 +489,27 @@ fn do_xml(data: &[ProvozovnaExport]) -> Result<Vec<u8>, quick_xml::SeError> {
 pub const MIN_KONTAKTU: i32 = 1;
 pub const MAX_KONTAKTU: i32 = 100;
 
+/// Kategorie pro Apify `categoryFilterWords`: (hodnota pro actor, český popisek).
+/// Hodnota je přesný anglický název kategorie Google Maps — ta jde do DB i do
+/// Apify, popisek je jen pro formulář. Zároveň slouží jako whitelist: co tu
+/// není, server při uložení zahodí.
+pub const KATEGORIE: &[(&str, &str)] = &[
+    ("grow shop", "Growshop"),
+    ("shop", "Obchod"),
+    ("health and beauty shop", "Obchod se zdravím a krásou"),
+    ("health food store", "Obchod se zdravou výživou"),
+    ("vitamin & supplements store", "Vitamíny a doplňky stravy"),
+    ("souvenir store", "Obchod se suvenýry"),
+    ("internet shop", "Internetový obchod"),
+    ("farm", "Farma"),
+    ("vaporizer store", "Obchod s vaporizéry"),
+    ("cannabis store", "Obchod s konopím"),
+    ("cannabis club", "Konopný klub"),
+    ("gym", "Posilovna"),
+    ("boxing gym", "Boxerský klub"),
+    ("bar", "Bar"),
+];
+
 /// Konfigurace scraperu z řádku scraper_config (id = 1).
 pub struct ScraperConfig {
     pub lokace: String,
@@ -498,13 +519,15 @@ pub struct ScraperConfig {
     pub max_kontaktu: i32,
     /// Vypínač denního cron jobu (checkbox v nastavení).
     pub cron_enabled: bool,
+    /// Zaškrtnuté kategorie (hodnoty z `KATEGORIE`) pro `categoryFilterWords`.
+    pub kategorie: Vec<String>,
 }
 
 /// Načte konfiguraci scraperu (řádek id = 1). `Ok(None)` = řádek neexistuje.
 pub async fn nacti_config(pool: &PgPool) -> Result<Option<ScraperConfig>, sqlx::Error> {
     let row = sqlx::query!(
         r#"
-        SELECT lokace, max_kontaktu, cron_enabled,
+        SELECT lokace, max_kontaktu, cron_enabled, kategorie,
                vyraz1, vyraz2, vyraz3, vyraz4, vyraz5,
                vyraz6, vyraz7, vyraz8, vyraz9, vyraz10
         FROM scraper_config
@@ -538,6 +561,7 @@ pub async fn nacti_config(pool: &PgPool) -> Result<Option<ScraperConfig>, sqlx::
             vyrazy,
             max_kontaktu: config.max_kontaktu,
             cron_enabled: config.cron_enabled,
+            kategorie: config.kategorie,
         }
     }))
 }
@@ -599,6 +623,7 @@ fn render_nastaveni(
     vyrazy: &[String],
     max_kontaktu: i32,
     cron_enabled: bool,
+    kategorie: &[String],
     ulozeno: bool,
     spusteno: bool,
     chyba: &str,
@@ -610,8 +635,21 @@ fn render_nastaveni(
         vyrazy.push(String::new());
     }
 
+    // Seznam pro checkboxy: hodnota, český popisek a jestli je zaškrtnutá.
+    let kategorie: Vec<Value> = KATEGORIE
+        .iter()
+        .map(|(hodnota, popisek)| {
+            json!({
+                "hodnota": hodnota,
+                "popisek": popisek,
+                "zaskrtnuto": kategorie.iter().any(|k| k == hodnota),
+            })
+        })
+        .collect();
+
     let context = context! {
         lokace => &lokace,
+        kategorie => &kategorie,
         vyrazy => &vyrazy,
         max_vyrazu => &MAX_VYRAZU,
         max_kontaktu => &max_kontaktu,
@@ -649,9 +687,9 @@ pub async fn nastaveni_page(
     };
 
     // Bez řádku v DB se stránka vykreslí prázdná, ať se dá aspoň zobrazit.
-    let (lokace, vyrazy, max_kontaktu, cron_enabled) = match config {
-        Some(c) => (c.lokace, c.vyrazy, c.max_kontaktu, c.cron_enabled),
-        None => (String::new(), Vec::new(), 30, true),
+    let (lokace, vyrazy, max_kontaktu, cron_enabled, kategorie) = match config {
+        Some(c) => (c.lokace, c.vyrazy, c.max_kontaktu, c.cron_enabled, c.kategorie),
+        None => (String::new(), Vec::new(), 30, true, Vec::new()),
     };
 
     render_nastaveni(
@@ -660,6 +698,7 @@ pub async fn nastaveni_page(
         &vyrazy,
         max_kontaktu,
         cron_enabled,
+        &kategorie,
         params.contains_key("ulozeno"),
         params.contains_key("spusteno"),
         params.get("chyba").map(String::as_str).unwrap_or_default(),
@@ -677,12 +716,22 @@ pub async fn nastaveni_save(
     let mut max_kontaktu: Option<i32> = None;
     // Nezaškrtnutý checkbox prohlížeč vůbec nepošle, proto výchozí false.
     let mut cron_enabled = false;
-
+    // Zaškrtnuté checkboxy chodí jako opakované `kategorie=...`, nezaškrtnuté vůbec.
+    let mut kategorie: Vec<String> = Vec::new();
+    println!("Nastaveni save: {:#?}", pole);
     for (klic, hodnota) in pole {
         match klic.as_str() {
             "lokace" => lokace = hodnota.trim().to_string(),
             "max_kontaktu" => max_kontaktu = hodnota.trim().parse().ok(),
             "cron_enabled" => cron_enabled = true,
+            "kategorie" => {
+                // Jen hodnoty z whitelistu, každou jednou — POST jde podvrhnout.
+                if !KATEGORIE.iter().any(|(h, _)| *h == hodnota) {
+                    println!("Neznámá kategorie '{}' z formuláře zahozena", hodnota);
+                } else if !kategorie.contains(&hodnota) {
+                    kategorie.push(hodnota);
+                }
+            }
             "vyraz" => {
                 let vyraz = hodnota.trim().to_string();
                 if !vyraz.is_empty() && vyrazy.len() < MAX_VYRAZU {
@@ -699,7 +748,7 @@ pub async fn nastaveni_save(
         Some(n) if (MIN_KONTAKTU..=MAX_KONTAKTU).contains(&n) => n,
         jiny => {
             let zobraz = jiny.unwrap_or(30);
-            return render_nastaveni(&state, &lokace, &vyrazy, zobraz, cron_enabled, false, false, "pocet").into_response();
+            return render_nastaveni(&state, &lokace, &vyrazy, zobraz, cron_enabled, &kategorie, false, false, "pocet").into_response();
         }
     };
 
@@ -707,18 +756,18 @@ pub async fn nastaveni_save(
     // Při neúspěchu se stránka vykreslí rovnou (ne redirect), aby uživatel nepřišel o rozepsané hodnoty.
     if !lokace.is_empty() {
         if lokace.chars().count() > MAX_DELKA_LOKACE {
-            return render_nastaveni(&state, &lokace, &vyrazy, max_kontaktu, cron_enabled, false, false, "lokace").into_response();
+            return render_nastaveni(&state, &lokace, &vyrazy, max_kontaktu, cron_enabled, &kategorie, false, false, "lokace").into_response();
         }
 
         match overit_lokaci(&state, &lokace).await {
             Ok(true) => {}
             Ok(false) => {
                 println!("Lokace '{}' nebyla na Nominatimu nalezena", lokace);
-                return render_nastaveni(&state, &lokace, &vyrazy, max_kontaktu, cron_enabled, false, false, "lokace").into_response();
+                return render_nastaveni(&state, &lokace, &vyrazy, max_kontaktu, cron_enabled, &kategorie, false, false, "lokace").into_response();
             }
             Err(e) => {
                 eprintln!("Ověření lokace '{}' selhalo: {:?}", lokace, e);
-                return render_nastaveni(&state, &lokace, &vyrazy, max_kontaktu, cron_enabled, false, false, "overeni").into_response();
+                return render_nastaveni(&state, &lokace, &vyrazy, max_kontaktu, cron_enabled, &kategorie, false, false, "overeni").into_response();
             }
         }
     }
@@ -742,6 +791,7 @@ pub async fn nastaveni_save(
             vyraz10 = $12,
             max_kontaktu = $13,
             cron_enabled = $14,
+            kategorie = $15,
             updated_at = NOW()
         WHERE id = $1
         "#,
@@ -758,7 +808,8 @@ pub async fn nastaveni_save(
         vyraz(8),
         vyraz(9),
         max_kontaktu,
-        cron_enabled
+        cron_enabled,
+        &kategorie
     )
     .execute(&state.pool)
     .await;
@@ -919,7 +970,7 @@ pub async fn run_actor(state: &AppState) -> Result<(), Box<dyn Error>> {
 
     println!("Spuštění cron jobu, načtení výrazů a lokace");
 
-    let ScraperConfig { lokace, vyrazy, max_kontaktu, .. } = match nacti_config(&state.pool).await {
+    let ScraperConfig { lokace, vyrazy, max_kontaktu, kategorie, .. } = match nacti_config(&state.pool).await {
         Ok(Some(config)) => config,
         Ok(None) => {
             eprintln!("scraper_config s id = {} neexistuje, actor se nespouští", CONFIG_ID);
@@ -937,11 +988,14 @@ pub async fn run_actor(state: &AppState) -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    println!("Scrapuji {:?} v lokaci '{}', max {} míst na výraz", vyrazy, lokace, max_kontaktu);
+    println!(
+        "Scrapuji {:?} v lokaci '{}', max {} míst na výraz, kategorie {:?}",
+        vyrazy, lokace, max_kontaktu, kategorie
+    );
 
     let url: String = format!("https://api.apify.com/v2/actors/{}/runs", state.config.apify_actor_id);
 
-    let json_data: Value = json!({
+    let mut json_data: Value = json!({
         "includeWebResults": true,
         "language": "cs",
         "locationQuery": lokace,
@@ -965,12 +1019,13 @@ pub async fn run_actor(state: &AppState) -> Result<(), Box<dyn Error>> {
         "skipClosedPlaces": true,
         "verifyLeadsEnrichmentEmails": false,
         "website": "withWebsite",
-        "categoryFilterWords": [
-            "cannabis club",
-            "cannabis store",
-        ],
         "placeMinimumStars": "threeAndHalf",
     });
+
+    // Prázdný seznam = bez filtru kategorií; klíč se pak vůbec neposílá.
+    if !kategorie.is_empty() {
+        json_data["categoryFilterWords"] = json!(kategorie);
+    }
 
     let request: RequestBuilder = state.http.request(Method::POST, url)
         .headers(headers(state)?)

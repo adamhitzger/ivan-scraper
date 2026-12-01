@@ -153,6 +153,29 @@
                     </div>
                 </section>
 
+                <!-- ───────────── Kategorie ─────────────
+                     value = anglický název kategorie pro Apify, text = český popisek.
+                     Zaškrtnuté se pošlou jako opakované `kategorie=...`, nezaškrtnuté vůbec. -->
+                <section class="overflow-hidden rounded-xl border border-line bg-white">
+
+                    <div class="border-b border-line px-5 py-4">
+                        <h2 class="text-sm font-semibold">Kategorie</h2>
+                        <p class="mt-1 text-xs text-faint">Apify stáhne jen místa z vybraných kategorií Google Maps (categoryFilterWords). Bez výběru se nefiltruje.</p>
+                    </div>
+
+                    <div class="px-5 py-4">
+                        <div class="grid grid-cols-1 gap-x-5 gap-y-3 sm:grid-cols-2 lg:max-w-[1100px] lg:grid-cols-4">
+                            {% for k in kategorie %}
+                                <label for="kategorie-{{ loop.index }}" class="flex cursor-pointer items-center gap-3">
+                                    <input type="checkbox" id="kategorie-{{ loop.index }}" name="kategorie" value="{{ k.hodnota }}" {% if k.zaskrtnuto %}checked{% endif %}
+                                           class="h-4 w-4 rounded border-line2 text-brand focus:ring-2 focus:ring-brand/25" />
+                                    <span class="text-xs font-medium text-muted">{{ k.popisek }}</span>
+                                </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </section>
+
                 <!-- ───────────── Automatické spouštění ─────────────
                      Nezaškrtnutý checkbox se v POSTu vůbec nepošle — server bere
                      chybějící pole jako false. -->
