@@ -867,7 +867,7 @@ pub async fn fetch_dataset(state: &AppState, dataset_id: &str) -> Result<Vec<Pla
 
     let request = state.http.request(Method::GET, url)
         .headers(headers(state)?)
-        .query(&[("fields", "title,phone,phoneUnformatted,website,address,city,postalCode,emails,totalScore,reviewsCount,placeId,url,countryCode"), ("clean", "true"), ("format", "json")]);
+        .query(&[("fields", "title,phone,phoneUnformatted,website,address,city,postalCode,emails,totalScore,reviewsCount,placeId,url,countryCode,categoryName"), ("clean", "true"), ("format", "json")]);
 
     let response: Response = request.send().await?;
     let data: Vec<Place> = response.json().await?;
@@ -895,8 +895,8 @@ for place in places {
     // jen pro čerstvě vložený řádek — u UPDATE větve je xmax id transakce.
     let row = sqlx::query!(
         r#"
-        INSERT INTO provozovny (place_id, nazev, telefon, web, adresa, mesto, psc, hodnoceni, country_code)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        INSERT INTO provozovny (place_id, nazev, telefon, web, adresa, mesto, psc, hodnoceni, country_code, category_name)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
         -- country_code se u známých záznamů doplní, pokud ho ještě nemají
         -- (sloupec přibyl později); jinou hodnotou se nepřepisuje.
         ON CONFLICT (place_id) DO UPDATE
@@ -908,6 +908,7 @@ for place in places {
         place.address, place.city, place.postal_code,
        place.total_score.map(|s| s as f32),
         place.country_code,
+        place.category_name
     )
     .fetch_one(&mut *tx)
     .await?;

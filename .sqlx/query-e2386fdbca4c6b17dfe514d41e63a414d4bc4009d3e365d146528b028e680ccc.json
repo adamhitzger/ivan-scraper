@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO provozovny (place_id, nazev, telefon, web, adresa, mesto, psc, hodnoceni, country_code, category_name)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)\n        -- country_code se u známých záznamů doplní, pokud ho ještě nemají\n        -- (sloupec přibyl později); jinou hodnotou se nepřepisuje.\n        ON CONFLICT (place_id) DO UPDATE\n            SET updated_at = NOW(),\n                country_code = COALESCE(provozovny.country_code, EXCLUDED.country_code)\n        RETURNING id, (xmax = 0) AS \"vlozeno!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 1,
+        "name": "vlozeno!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Float4",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "e2386fdbca4c6b17dfe514d41e63a414d4bc4009d3e365d146528b028e680ccc"
+}

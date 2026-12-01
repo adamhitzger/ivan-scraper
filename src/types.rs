@@ -34,6 +34,7 @@ pub struct Place {
     /// `countryCode` z Apify (rename_all = camelCase to mapuje samo). Option,
     /// protože chybějící pole u jediného místa by jinak shodilo celý dataset.
     pub country_code: Option<String>,
+    pub category_name: Option<String>
 }
 
 #[derive(serde::Serialize, Debug)]

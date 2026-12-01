@@ -16,7 +16,6 @@ Příkazy
     - sqlx migrate add nazev_zmeny        >> vytvoří migrations/<timestamp>_nazev_zmeny.sql, napsat do něj SQL
     - docker compose up -d                >> běží postgres na localhost:5432
     - sqlx migrate run                    >> aplikuje migraci do lokální DB (čte DATABASE_URL z .env)
-    - code with queries
     - cargo sqlx prepare                  >> .sqlx cache proti už zmigrované DB
     - docker compose up -d --build
     - git add migrations/ .sqlx/          >> obojí musí do commitu, jinak build v Actions spadne
