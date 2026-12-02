@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM provozovny WHERE id = ANY($1)",
+  "query": "SELECT id FROM provozovny WHERE id = ANY($1) AND smazano = false",
   "describe": {
     "columns": [
       {
@@ -18,5 +18,5 @@
       false
     ]
   },
-  "hash": "55e2181c79718858acd6460c9507add8dee6e0eb3bc229b02171afa042579d90"
+  "hash": "9a094e8d32ce07af8b54f3ef6ddfb9776514782e5b33155a1f0b59e6d8331bfa"
 }

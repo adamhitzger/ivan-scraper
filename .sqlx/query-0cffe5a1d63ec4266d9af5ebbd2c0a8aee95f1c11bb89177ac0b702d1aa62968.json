@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COUNT(DISTINCT e.provozovna_id)::bigint\n        FROM provozovny_emaily e\n        JOIN provozovny p ON p.id = e.provozovna_id\n        WHERE p.smazano = false",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0cffe5a1d63ec4266d9af5ebbd2c0a8aee95f1c11bb89177ac0b702d1aa62968"
+}

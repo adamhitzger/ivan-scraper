@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM provozovny WHERE id = ANY($1)",
+  "query": "UPDATE provozovny SET smazano = true WHERE id = ANY($1)",
   "describe": {
     "columns": [],
     "parameters": {
@@ -10,5 +10,5 @@
     },
     "nullable": []
   },
-  "hash": "bfe06d56ef49c896d35e47cca6565287775dee1c8c026509ac63edddf543c9bf"
+  "hash": "66b8a21a8d87aa4c1d52640c4dfa886d96dee710b5fb18258c7c66e3af3763a8"
 }

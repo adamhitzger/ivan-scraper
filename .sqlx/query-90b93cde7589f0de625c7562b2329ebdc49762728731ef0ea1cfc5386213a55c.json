@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE provozovny SET is_contacted = $2 WHERE id = $1",
+  "query": "UPDATE provozovny SET is_closed = $2 WHERE id = $1 AND smazano = false",
   "describe": {
     "columns": [],
     "parameters": {
@@ -11,5 +11,5 @@
     },
     "nullable": []
   },
-  "hash": "dee115292a5e9bf427f72391d542ac0acb1b7efd70de234040575556f7e27b67"
+  "hash": "90b93cde7589f0de625c7562b2329ebdc49762728731ef0ea1cfc5386213a55c"
 }

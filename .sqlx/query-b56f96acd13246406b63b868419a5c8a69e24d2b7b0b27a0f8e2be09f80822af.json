@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT ROUND(AVG(hodnoceni)::numeric, 1)::float8 FROM provozovny WHERE hodnoceni IS NOT NULL",
+  "query": "SELECT ROUND(AVG(hodnoceni)::numeric, 1)::float8 FROM provozovny WHERE hodnoceni IS NOT NULL AND smazano = false",
   "describe": {
     "columns": [
       {
@@ -16,5 +16,5 @@
       null
     ]
   },
-  "hash": "ca85a9f01e1b47e972d9d3ab83be87eeba9247bcc7efad9c8289bee5f4a13dc7"
+  "hash": "b56f96acd13246406b63b868419a5c8a69e24d2b7b0b27a0f8e2be09f80822af"
 }

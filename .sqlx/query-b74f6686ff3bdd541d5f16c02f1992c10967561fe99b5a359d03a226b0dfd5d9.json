@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT DISTINCT mesto FROM provozovny WHERE mesto IS NOT NULL AND ($1 = '' OR country_code = $1) ORDER BY mesto",
+  "query": "SELECT DISTINCT mesto FROM provozovny WHERE mesto IS NOT NULL AND ($1 = '' OR country_code = $1) AND smazano = false ORDER BY mesto",
   "describe": {
     "columns": [
       {
@@ -18,5 +18,5 @@
       true
     ]
   },
-  "hash": "89c87b364ec287f7a1479f8e70ad9c9a054433fbbe49a1c81f3675e96ed36fc7"
+  "hash": "b74f6686ff3bdd541d5f16c02f1992c10967561fe99b5a359d03a226b0dfd5d9"
 }

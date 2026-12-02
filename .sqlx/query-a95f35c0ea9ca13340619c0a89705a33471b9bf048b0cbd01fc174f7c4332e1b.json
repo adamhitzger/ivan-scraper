@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT\n            p.id, p.place_id, p.nazev, p.telefon, p.telefon_raw, p.web, p.adresa, p.mesto,\n            p.psc, p.hodnoceni, p.pocet_recenzi, p.url, p.country_code,\n        p.created_at AS \"created_at: _\", p.updated_at AS \"updated_at: _\",\n            array_remove(array_agg(e.email), NULL) AS emaily,\n            p.is_contacted, p.is_closed, p.poznamka\n        FROM provozovny p\n        LEFT JOIN provozovny_emaily e ON e.provozovna_id = p.id\n        WHERE p.id = $1\n        GROUP BY p.id\n        ",
+  "query": "\n        SELECT\n            p.id, p.place_id, p.nazev, p.telefon, p.telefon_raw, p.web, p.adresa, p.mesto,\n            p.psc, p.hodnoceni, p.pocet_recenzi, p.url, p.country_code,\n        p.created_at AS \"created_at: _\", p.updated_at AS \"updated_at: _\",\n            array_remove(array_agg(e.email), NULL) AS emaily,\n            p.is_contacted, p.is_closed, p.poznamka, p.smazano\n        FROM provozovny p\n        LEFT JOIN provozovny_emaily e ON e.provozovna_id = p.id\n        WHERE p.id = $1\n        AND p.smazano = false\n        GROUP BY p.id\n        ",
   "describe": {
     "columns": [
       {
@@ -97,6 +97,11 @@
         "ordinal": 18,
         "name": "poznamka",
         "type_info": "Text"
+      },
+      {
+        "ordinal": 19,
+        "name": "smazano",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
@@ -123,8 +128,9 @@
       null,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "e512244fad11693ae05c2a6b01ccc22ed34f4eef0a25dcc1c264fea0991c7f1a"
+  "hash": "a95f35c0ea9ca13340619c0a89705a33471b9bf048b0cbd01fc174f7c4332e1b"
 }

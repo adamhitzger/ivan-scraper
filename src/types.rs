@@ -61,6 +61,7 @@ pub struct Provozovna {
     /// Volná poznámka z detailu. Prostý text — šablona ho escapuje, nikde se
     /// nerenderuje jako HTML ani markdown.
     pub poznamka: String,
+    pub smazano: bool
 }
 
 #[derive(Debug, FromRow, serde::Serialize)]

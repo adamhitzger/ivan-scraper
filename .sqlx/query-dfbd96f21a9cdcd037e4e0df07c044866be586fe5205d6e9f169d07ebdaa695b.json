@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE provozovny SET telefon = $2 WHERE id = $1",
+  "query": "UPDATE provozovny SET telefon = $2 WHERE id = $1 AND smazano = false",
   "describe": {
     "columns": [],
     "parameters": {
@@ -11,5 +11,5 @@
     },
     "nullable": []
   },
-  "hash": "6507afbbe3a307930926e52a7f55250b3a982715f54ed8df79a069925564c09d"
+  "hash": "dfbd96f21a9cdcd037e4e0df07c044866be586fe5205d6e9f169d07ebdaa695b"
 }

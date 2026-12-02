@@ -229,7 +229,7 @@ pub async fn html_page(State(state): State<AppState>, session: Session, params: 
     -- jinak sáhlo po time::OffsetDateTime místo chrono podle pole struktury.
     SELECT
         p.id, p.place_id, p.nazev, p.telefon, p.telefon_raw, p.web, p.adresa, p.mesto,
-        p.psc, p.hodnoceni, p.pocet_recenzi, p.url, p.country_code,
+        p.psc, p.hodnoceni, p.pocet_recenzi, p.url, p.country_code, p.smazano,
         p.created_at AS "created_at: _", p.updated_at AS "updated_at: _",
         array_remove(array_agg(e.email), NULL) AS emaily,
         p.is_contacted, p.is_closed, p.poznamka
@@ -240,6 +240,7 @@ pub async fn html_page(State(state): State<AppState>, session: Session, params: 
            OR ($4 = 'kontaktovane' AND p.is_contacted)
            OR ($4 = 'smluvene' AND p.is_closed))
       AND ($5 = '' OR p.country_code = $5)
+      AND (p.smazano = false)
     GROUP BY p.id
     ORDER BY p.updated_at DESC
     LIMIT $1 OFFSET $2
@@ -262,7 +263,7 @@ pub async fn html_page(State(state): State<AppState>, session: Session, params: 
 
     // Města jen z vybrané země, ať pilulky nenabízejí kombinace s prázdným výsledkem.
     let mesta:Vec<String> = sqlx::query!(
-        "SELECT DISTINCT mesto FROM provozovny WHERE mesto IS NOT NULL AND ($1 = '' OR country_code = $1) ORDER BY mesto",
+        "SELECT DISTINCT mesto FROM provozovny WHERE mesto IS NOT NULL AND ($1 = '' OR country_code = $1) AND smazano = false ORDER BY mesto",
         filtry.zeme
     )
     .fetch_all(&state.pool)
@@ -274,7 +275,7 @@ pub async fn html_page(State(state): State<AppState>, session: Session, params: 
 
     // Země se berou z dat — starší záznamy bez country_code se objeví jen pod „Vše".
     let zeme: Vec<String> = sqlx::query_scalar!(
-        "SELECT DISTINCT country_code FROM provozovny WHERE country_code IS NOT NULL ORDER BY country_code"
+        "SELECT DISTINCT country_code FROM provozovny WHERE country_code IS NOT NULL AND smazano = false ORDER BY country_code"
     )
     .fetch_all(&state.pool)
     .await
@@ -326,6 +327,7 @@ pub async fn html_page(State(state): State<AppState>, session: Session, params: 
            OR ($2 = 'kontaktovane' AND is_contacted)
            OR ($2 = 'smluvene' AND is_closed))
       AND ($3 = '' OR country_code = $3)
+      AND smazano = false
     "#,
     search_pattern,
     filtry.stav,
@@ -337,7 +339,10 @@ pub async fn html_page(State(state): State<AppState>, session: Session, params: 
     let total_pages: i64 = (total + limit -1) / limit;
 
     let s_emailem_raw: Result<Option<i64>, _> = sqlx::query_scalar!(
-    "SELECT COUNT(DISTINCT provozovna_id)::bigint FROM provozovny_emaily"
+    "SELECT COUNT(DISTINCT e.provozovna_id)::bigint
+        FROM provozovny_emaily e
+        JOIN provozovny p ON p.id = e.provozovna_id
+        WHERE p.smazano = false"
     )
     .fetch_one(&state.pool)
     .await;
@@ -345,7 +350,7 @@ pub async fn html_page(State(state): State<AppState>, session: Session, params: 
 let s_emailem: i64 = s_emailem_raw.unwrap_or(Some(0)).unwrap_or(0);
 
 let prumer_raw: Result<Option<f64>, _> = sqlx::query_scalar!(
-    "SELECT ROUND(AVG(hodnoceni)::numeric, 1)::float8 FROM provozovny WHERE hodnoceni IS NOT NULL"
+    "SELECT ROUND(AVG(hodnoceni)::numeric, 1)::float8 FROM provozovny WHERE hodnoceni IS NOT NULL AND smazano = false"
 )
 .fetch_one(&state.pool)
 .await;
@@ -353,7 +358,7 @@ let prumer_raw: Result<Option<f64>, _> = sqlx::query_scalar!(
 let prumer: f64 = prumer_raw.unwrap_or(Some(0.0)).unwrap_or(0.0);
 
 let nove_dnes_raw: Result<Option<i64>, _> = sqlx::query_scalar!(
-    "SELECT COUNT(*)::bigint FROM provozovny WHERE created_at::date = CURRENT_DATE"
+    "SELECT COUNT(*)::bigint FROM provozovny WHERE created_at::date = CURRENT_DATE AND smazano = false"
 )
 .fetch_one(&state.pool)
 .await;
@@ -428,6 +433,7 @@ async fn get_data_from_popup(
                OR ($2 = 'smluvene' AND p.is_closed))
           AND ($4::int4[] IS NULL OR p.id = ANY($4))
           AND ($5 = '' OR p.country_code = $5)
+          AND p.smazano = false
         GROUP BY p.id
         ORDER BY {}
         LIMIT $3
@@ -1135,7 +1141,7 @@ async fn procisti_vyber(pool: &PgPool, session: &Session) -> Vec<i32> {
     }
 
     let ids: Vec<i32> = vyber.iter().copied().collect();
-    let existujici: BTreeSet<i32> = match sqlx::query_scalar!("SELECT id FROM provozovny WHERE id = ANY($1)", &ids)
+    let existujici: BTreeSet<i32> = match sqlx::query_scalar!("SELECT id FROM provozovny WHERE id = ANY($1) AND smazano = false", &ids)
         .fetch_all(pool)
         .await
     {
@@ -1209,8 +1215,7 @@ pub async fn hromadne_smazat(
         return Redirect::to(&zpet).into_response();
     }
 
-    // E-maily odejdou přes ON DELETE CASCADE.
-    match sqlx::query!("DELETE FROM provozovny WHERE id = ANY($1)", &ids)
+    match sqlx::query!("UPDATE provozovny SET smazano = true WHERE id = ANY($1)", &ids)
         .execute(&state.pool)
         .await
     {
@@ -1234,13 +1239,13 @@ pub async fn delete_record(State(state): State<AppState>, Form(params): Form<Has
         None => return Redirect::to(&zpet).into_response(),
     };
 
-    match sqlx::query!("DELETE FROM provozovny WHERE id = $1", id)
+    match sqlx::query!("UPDATE provozovny SET smazano = true WHERE id = $1", id)
         .execute(&state.pool)
         .await
     {
         Ok(_) => Redirect::to(&zpet).into_response(),
         Err(e) => {
-            eprintln!("Delete error: {:?}", e);
+            eprintln!("Update error: {:?}", e);
             Redirect::to(&zpet).into_response()
         }
     }
@@ -1386,7 +1391,7 @@ pub async fn set_kontaktovane(
     let zpet = bezpecny_navrat(form.zpet.as_deref());
 
     match sqlx::query!(
-        "UPDATE provozovny SET is_contacted = $2 WHERE id = $1",
+        "UPDATE provozovny SET is_contacted = $2 WHERE id = $1 AND smazano = false",
         form.id,
         form.hodnota
     )
@@ -1409,7 +1414,7 @@ pub async fn set_smluvene(
     let zpet = bezpecny_navrat(form.zpet.as_deref());
 
     match sqlx::query!(
-        "UPDATE provozovny SET is_closed = $2 WHERE id = $1",
+        "UPDATE provozovny SET is_closed = $2 WHERE id = $1 AND smazano = false",
         form.id,
         form.hodnota
     )
@@ -1448,10 +1453,11 @@ pub async fn provozovna_detail(
             p.psc, p.hodnoceni, p.pocet_recenzi, p.url, p.country_code,
         p.created_at AS "created_at: _", p.updated_at AS "updated_at: _",
             array_remove(array_agg(e.email), NULL) AS emaily,
-            p.is_contacted, p.is_closed, p.poznamka
+            p.is_contacted, p.is_closed, p.poznamka, p.smazano
         FROM provozovny p
         LEFT JOIN provozovny_emaily e ON e.provozovna_id = p.id
         WHERE p.id = $1
+        AND p.smazano = false
         GROUP BY p.id
         "#,
         id
@@ -1569,7 +1575,7 @@ pub async fn set_poznamka(
     // updated_at se schválně nemění — řadí se podle něj výpis a záznam
     // by kvůli poznámce přeskočil nahoru.
     match sqlx::query!(
-        "UPDATE provozovny SET poznamka = $2 WHERE id = $1",
+        "UPDATE provozovny SET poznamka = $2 WHERE id = $1 AND smazano = false",
         form.id,
         poznamka
     )
@@ -1637,14 +1643,17 @@ pub async fn set_kontakt(
     let vysledek: Result<(), sqlx::Error> = async {
         let mut tx = state.pool.begin().await?;
 
-        sqlx::query!(
-            "UPDATE provozovny SET telefon = $2 WHERE id = $1",
+        let r =sqlx::query!(
+            "UPDATE provozovny SET telefon = $2 WHERE id = $1 AND smazano = false",
             id,
             telefon
         )
         .execute(&mut *tx)
         .await?;
-
+        
+        if r.rows_affected() == 0 {
+            return Ok(());   // smazaná nebo neexistující, nic dalšího nedělat
+        }
         sqlx::query!("DELETE FROM provozovny_emaily WHERE provozovna_id = $1", id)
             .execute(&mut *tx)
             .await?;
