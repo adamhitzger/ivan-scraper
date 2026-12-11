@@ -90,7 +90,7 @@ fn enkoduj(hodnota: &str) -> String {
     out
 }
 
-/// Stav výpisu držený v query parametrech (`?page=&search=&stav=&zeme=`).
+/// Stav výpisu držený v query parametrech (`?page=&search=&stav=&zeme=&kategorie=`).
 /// Posílá se dál každým odkazem i serverovou akcí, aby stránka ani filtry
 /// nezmizely po přechodu na detail nebo po POSTu.
 #[derive(Debug, Clone)]
@@ -102,6 +102,8 @@ pub struct Filtry {
     pub stav: String,
     /// Kód země z Apify (`PL`, `CZ`, …), prázdné = bez filtru.
     pub zeme: String,
+    /// Kategorie Google Maps (`category_name`), přesná shoda; prázdné = bez filtru.
+    pub kategorie: String,
 }
 
 /// Kód země smí být jen dvě velká ASCII písmena — cokoli jiného se zahodí,
@@ -132,7 +134,9 @@ impl Filtry {
 
         let zeme = normalizuj_zemi(params.get("zeme").map(String::as_str));
 
-        Self { page, search, stav, zeme }
+        let kategorie = params.get("kategorie").map(|k| k.trim().to_string()).unwrap_or_default();
+
+        Self { page, search, stav, zeme, kategorie }
     }
 
     /// `&search=…&stav=…`; `page` se do odkazů doplňuje zvlášť, protože se
@@ -150,6 +154,10 @@ impl Filtry {
 
         if !self.zeme.is_empty() {
             qs.push_str(&format!("&zeme={}", enkoduj(&self.zeme)));
+        }
+
+        if !self.kategorie.is_empty() {
+            qs.push_str(&format!("&kategorie={}", enkoduj(&self.kategorie)));
         }
 
         qs
@@ -180,6 +188,11 @@ impl Filtry {
     /// zvolené město v jiné zemi dávalo prázdný výpis.
     fn se_zemi(&self, zeme: &str) -> Self {
         Self { page: 1, search: String::new(), zeme: zeme.to_string(), ..self.clone() }
+    }
+
+    /// Jiná kategorie, město i stav zůstávají (kategorie na městě nezávisí).
+    fn s_kategorii(&self, kategorie: &str) -> Self {
+        Self { page: 1, kategorie: kategorie.to_string(), ..self.clone() }
     }
 }
 
@@ -240,6 +253,7 @@ pub async fn html_page(State(state): State<AppState>, session: Session, params: 
            OR ($4 = 'kontaktovane' AND p.is_contacted)
            OR ($4 = 'smluvene' AND p.is_closed))
       AND ($5 = '' OR p.country_code = $5)
+      AND ($6 = '' OR p.category_name = $6)
       AND (p.smazano = false)
     GROUP BY p.id
     ORDER BY p.updated_at DESC
@@ -249,7 +263,8 @@ pub async fn html_page(State(state): State<AppState>, session: Session, params: 
         offset,
         search_pattern,
         filtry.stav,
-        filtry.zeme
+        filtry.zeme,
+        filtry.kategorie
     )
     .fetch_all(&state.pool)
     .await;
@@ -271,6 +286,18 @@ pub async fn html_page(State(state): State<AppState>, session: Session, params: 
     .unwrap_or_default()
     .into_iter()
     .filter_map(|r| r.mesto)
+    .collect();
+
+    // Kategorie stejně jako města jen z vybrané země.
+    let kategorie: Vec<String> = sqlx::query_scalar!(
+        "SELECT DISTINCT category_name FROM provozovny WHERE category_name IS NOT NULL AND ($1 = '' OR country_code = $1) AND smazano = false ORDER BY category_name",
+        filtry.zeme
+    )
+    .fetch_all(&state.pool)
+    .await
+    .unwrap_or_default()
+    .into_iter()
+    .flatten()
     .collect();
 
     // Země se berou z dat — starší záznamy bez country_code se objeví jen pod „Vše".
@@ -308,6 +335,18 @@ pub async fn html_page(State(state): State<AppState>, session: Session, params: 
         aktivni: filtry.search == *mesto,
     }));
 
+    let mut kategorie_pilulky = vec![Pilulka {
+        popisek: "Vše".to_string(),
+        url: filtry.s_kategorii("").url(),
+        aktivni: filtry.kategorie.is_empty(),
+    }];
+
+    kategorie_pilulky.extend(kategorie.iter().map(|k| Pilulka {
+        popisek: k.clone(),
+        url: filtry.s_kategorii(k).url(),
+        aktivni: filtry.kategorie == *k,
+    }));
+
     let stavy_pilulky: Vec<Pilulka> = [("", "Všechny stavy"), ("kontaktovane", "Kontaktované"), ("smluvene", "Smluvené")]
         .iter()
         .map(|(klic, popisek)| Pilulka {
@@ -327,11 +366,13 @@ pub async fn html_page(State(state): State<AppState>, session: Session, params: 
            OR ($2 = 'kontaktovane' AND is_contacted)
            OR ($2 = 'smluvene' AND is_closed))
       AND ($3 = '' OR country_code = $3)
+      AND ($4 = '' OR category_name = $4)
       AND smazano = false
     "#,
     search_pattern,
     filtry.stav,
-    filtry.zeme
+    filtry.zeme,
+    filtry.kategorie
     )
     .fetch_one(&state.pool)
     .await.unwrap_or(Some(0))
@@ -375,6 +416,8 @@ let nove_dnes: i64 = nove_dnes_raw.unwrap_or(Some(0)).unwrap_or(0);
         zeme => &filtry.zeme,
         zeme_seznam => &zeme,
         zeme_pilulky => &zeme_pilulky,
+        kategorie => &filtry.kategorie,
+        kategorie_seznam => &kategorie,
         // Připravený `&search=…&stav=…` pro odkazy stránkování.
         qs => &filtry.suffix(),
         // Cesta zpět pro serverové akce (skryté pole `zpet` ve formulářích).
@@ -382,6 +425,7 @@ let nove_dnes: i64 = nove_dnes_raw.unwrap_or(Some(0)).unwrap_or(0);
         mesta => &mesta,
         mesta_pilulky => &mesta_pilulky,
         stavy_pilulky => &stavy_pilulky,
+        kategorie_pilulky => &kategorie_pilulky,
         s_emailem => &s_emailem,
         prum_hodnoceni => &prumer,
         nove_dnes => &nove_dnes,
@@ -411,6 +455,7 @@ async fn get_data_from_popup(
     mesto: Option<String>,
     stav: &str,
     zeme: &str,
+    kategorie: &str,
     razeni: &str,
     // `Some(ids)` = omezit na tyto provozovny (hromadný výběr), `None` = bez omezení.
     ids: Option<Vec<i32>>,
@@ -433,6 +478,7 @@ async fn get_data_from_popup(
                OR ($2 = 'smluvene' AND p.is_closed))
           AND ($4::int4[] IS NULL OR p.id = ANY($4))
           AND ($5 = '' OR p.country_code = $5)
+          AND ($6 = '' OR p.category_name = $6)
           AND p.smazano = false
         GROUP BY p.id
         ORDER BY {}
@@ -447,6 +493,7 @@ async fn get_data_from_popup(
         .bind(limit.clamp(1, 10_000))
         .bind(ids)
         .bind(zeme)
+        .bind(kategorie)
         .fetch_all(pool)
         .await
 }
@@ -1260,6 +1307,7 @@ pub async fn download_file(State(state): State<AppState>, session: Session, Form
     let mut mesto: Option<String> = None;
     let mut stav = String::new();
     let mut zeme = String::new();
+    let mut kategorie = String::new();
     let mut jen_vybrane = false;
 
     for (klic, hodnota) in pole {
@@ -1281,6 +1329,7 @@ pub async fn download_file(State(state): State<AppState>, session: Session, Form
                 _ => String::new(),
             },
             "zeme" => zeme = normalizuj_zemi(Some(h)),
+            "kategorie" => kategorie = h.to_string(),
             "jen_vybrane" => jen_vybrane = matches!(h, "1" | "true" | "on"),
             _ => {}
         }
@@ -1292,7 +1341,7 @@ pub async fn download_file(State(state): State<AppState>, session: Session, Form
     let mut mesto = mesto.filter(|s| !s.is_empty());
 
     // Export hromadného výběru: bere přesně to, co si uživatel naklikal, takže
-    // město/stav/limit z popupu se ignorují — jen řazení zůstává.
+    // město/stav/země/kategorie/limit z popupu se ignorují — jen řazení zůstává.
     let mut ids: Option<Vec<i32>> = None;
     if jen_vybrane {
         let vyber = nacti_vyber(&session).await;
@@ -1301,11 +1350,12 @@ pub async fn download_file(State(state): State<AppState>, session: Session, Form
             mesto = None;
             stav.clear();
             zeme.clear();
+            kategorie.clear();
             ids = Some(vyber.into_iter().collect());
         }
     }
 
-    let data = match get_data_from_popup(&state.pool, limit, mesto, &stav, &zeme, razeni, ids).await {
+    let data = match get_data_from_popup(&state.pool, limit, mesto, &stav, &zeme, &kategorie, razeni, ids).await {
         Ok(d) => d,
         Err(e) => {
             eprintln!("DB chyba: {e}");

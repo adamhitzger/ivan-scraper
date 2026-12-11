@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n    -- Sloupce se vypisují ručně: query_as! je mapuje na pole struktury podle pořadí,\n    -- takže `p.*` by při jiném fyzickém rozložení tabulky posunulo hodnoty a dekódování\n    -- by spadlo panikou uvnitř bytes místo čitelné chyby.\n    -- `AS \"x: _\"` u timestampů: sqlx-store zapíná feature `sqlx/time` a makro by\n    -- jinak sáhlo po time::OffsetDateTime místo chrono podle pole struktury.\n    SELECT\n        p.id, p.place_id, p.nazev, p.telefon, p.telefon_raw, p.web, p.adresa, p.mesto,\n        p.psc, p.hodnoceni, p.pocet_recenzi, p.url, p.country_code, p.smazano,\n        p.created_at AS \"created_at: _\", p.updated_at AS \"updated_at: _\",\n        array_remove(array_agg(e.email), NULL) AS emaily,\n        p.is_contacted, p.is_closed, p.poznamka\n    FROM provozovny p\n    LEFT JOIN provozovny_emaily e ON e.provozovna_id = p.id\n    WHERE ($3 = '' OR p.mesto ILIKE $3)\n      AND ($4 = ''\n           OR ($4 = 'kontaktovane' AND p.is_contacted)\n           OR ($4 = 'smluvene' AND p.is_closed))\n      AND ($5 = '' OR p.country_code = $5)\n      AND (p.smazano = false)\n    GROUP BY p.id\n    ORDER BY p.updated_at DESC\n    LIMIT $1 OFFSET $2\n    ",
+  "query": "\n    -- Sloupce se vypisují ručně: query_as! je mapuje na pole struktury podle pořadí,\n    -- takže `p.*` by při jiném fyzickém rozložení tabulky posunulo hodnoty a dekódování\n    -- by spadlo panikou uvnitř bytes místo čitelné chyby.\n    -- `AS \"x: _\"` u timestampů: sqlx-store zapíná feature `sqlx/time` a makro by\n    -- jinak sáhlo po time::OffsetDateTime místo chrono podle pole struktury.\n    SELECT\n        p.id, p.place_id, p.nazev, p.telefon, p.telefon_raw, p.web, p.adresa, p.mesto,\n        p.psc, p.hodnoceni, p.pocet_recenzi, p.url, p.country_code, p.smazano,\n        p.created_at AS \"created_at: _\", p.updated_at AS \"updated_at: _\",\n        array_remove(array_agg(e.email), NULL) AS emaily,\n        p.is_contacted, p.is_closed, p.poznamka\n    FROM provozovny p\n    LEFT JOIN provozovny_emaily e ON e.provozovna_id = p.id\n    WHERE ($3 = '' OR p.mesto ILIKE $3)\n      AND ($4 = ''\n           OR ($4 = 'kontaktovane' AND p.is_contacted)\n           OR ($4 = 'smluvene' AND p.is_closed))\n      AND ($5 = '' OR p.country_code = $5)\n      AND ($6 = '' OR p.category_name = $6)\n      AND (p.smazano = false)\n    GROUP BY p.id\n    ORDER BY p.updated_at DESC\n    LIMIT $1 OFFSET $2\n    ",
   "describe": {
     "columns": [
       {
@@ -110,6 +110,7 @@
         "Int8",
         "Text",
         "Text",
+        "Text",
         "Text"
       ]
     },
@@ -136,5 +137,5 @@
       false
     ]
   },
-  "hash": "f50ecd4b7c97410b7394eff6918517917902af30692365dc7e051cdeadad0ef1"
+  "hash": "2f4c98f54673b2e026d403bc5a05ed596dc253bb71ee8f6dffaf3a94da4fcc19"
 }

@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT category_name FROM provozovny WHERE category_name IS NOT NULL AND ($1 = '' OR country_code = $1) AND smazano = false ORDER BY category_name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "category_name",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "19f102d7b5cfde992fbdcc9abf21022ed1432ae14f3fb4de28fc1d506b10fb77"
+}
