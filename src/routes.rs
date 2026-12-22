@@ -46,7 +46,7 @@ pub async fn send_kontakty_email(
     let email = Message::builder()
         .from("ikt2stupen@gmail.com".parse()?)
         .to(recipient.parse()?)
-        .to("ivan@califrams.cz".parse()?)
+        .to("ivan@califarms.cz".parse()?)
         .subject(format!("Nové kontakty — {} firem", nove_kontakty.len()))
         .header(ContentType::TEXT_HTML)
         .body(html)?;
