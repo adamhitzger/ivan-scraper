@@ -18,7 +18,7 @@ Příkazy
     - sqlx migrate run                    >> aplikuje migraci do lokální DB (čte DATABASE_URL z .env)
     - cargo sqlx prepare                  >> .sqlx cache proti už zmigrované DB
     - docker compose up -d --build
-    - git add migrations/ .sqlx/          >> obojí musí do commitu, jinak build v Actions spadne
+    - git add migrations/ .sqlx/          >> obojí musí do commitu, jinak build Actions spadne
  - už aplikovanou migraci nikdy neupravovat (sqlx hlídá checksum) — vždy nový soubor
  - produkce: nic ručně, app si migrace pustí sama při startu nového image
  - stav migrací: sqlx migrate info

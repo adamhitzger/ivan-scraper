@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "frontend/raynet.html"
+        ],
+        "createdAt": "2026-12-22T09:12:22.449Z",
+        "reason": "Claude: raynet.html copies the type scale of the existing nastaveni.html (h1 text-lg, h2 text-sm, body text-xs) so admin pages stay consistent"
+      }
+    ]
+  }
+}

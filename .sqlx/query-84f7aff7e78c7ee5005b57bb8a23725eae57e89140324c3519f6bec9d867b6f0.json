@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n    SELECT raynet_email, raynet_api_pass, raynet_instance\n    FROM scraper_config WHERE id = 1\n    ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "raynet_email",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "raynet_api_pass",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "raynet_instance",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "84f7aff7e78c7ee5005b57bb8a23725eae57e89140324c3519f6bec9d867b6f0"
+}

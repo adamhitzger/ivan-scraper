@@ -73,3 +73,10 @@ pub struct ProvozovnaExport {
     pub web: Option<String>,
     pub emaily: Vec<String>,
 }
+
+#[derive(serde::Serialize, Deserialize)]
+pub struct RaynetSetup {
+    pub raynet_email : Option<String>,
+    pub raynet_api_pass : Option<String>,
+    pub raynet_instance : Option<String>,
+}

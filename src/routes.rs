@@ -22,7 +22,7 @@ use reqwest::{
     Method,
 };
 use sqlx::PgPool;
-use crate::{AppState, types::{ApifyWebhook, Place, Provozovna, ProvozovnaExport}};
+use crate::{AppState, types::{ApifyWebhook, Place, Provozovna, ProvozovnaExport, RaynetSetup}};
 use tera::{
     Context, context
 };
@@ -46,6 +46,7 @@ pub async fn send_kontakty_email(
     let email = Message::builder()
         .from("ikt2stupen@gmail.com".parse()?)
         .to(recipient.parse()?)
+        .to("ivan@califrams.cz".parse()?)
         .subject(format!("Nové kontakty — {} firem", nove_kontakty.len()))
         .header(ContentType::TEXT_HTML)
         .body(html)?;
@@ -1727,4 +1728,118 @@ pub async fn set_kontakt(
     }
 
     Redirect::to(&zpet).into_response()
+}
+
+fn ocisti(hodnota: Option<String>) -> Option<String> {
+    hodnota
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+}
+
+
+pub async fn save_raynet(
+    State(state): State<AppState>,
+    Form(pole): Form<RaynetSetup>,
+) -> impl IntoResponse {
+    
+    let instance = ocisti(pole.raynet_instance);
+    let email    = ocisti(pole.raynet_email);
+    let api_pass = ocisti(pole.raynet_api_pass);
+
+    let Some(instance) = instance else {
+        return Redirect::to("/raynet?chyba=instance").into_response();
+    };
+
+    let Some(email) = email else {
+        return Redirect::to("/raynet?chyba=email").into_response();
+    };
+
+    let Some(api_pass) = api_pass else {
+        return Redirect::to("/raynet?chyba=apipass").into_response();
+    };
+
+    let resp = match state.http // nebo reqwest::Client::new()
+    .get("https://app.raynet.cz/api/v2/company/")
+    .basic_auth(&email, Some(&api_pass))
+    .header("X-Instance-Name", &instance)
+    .send()
+    .await {
+        Ok(r) => r,
+        Err(e) => {
+             tracing::error!(chyba = ?e, "Raynet nedostupný");
+            return Redirect::to("/raynet?chyba=spojeni").into_response();
+        }
+    };
+
+    match resp.status() {
+        s if s.is_success() => {} // přihlášení prošlo → pokračuj k uložení
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
+            return Redirect::to("/raynet?chyba=prihlaseni").into_response();
+        }
+        s => {
+            let telo = resp.text().await.unwrap_or_default();
+            tracing::error!(status = %s, telo, "Raynet vrátil chybu");
+            return Redirect::to("/raynet?chyba=raynet").into_response();
+        }
+    }
+
+    match sqlx::query!(
+        r#"
+        UPDATE scraper_config
+        SET raynet_instance = $2,
+            raynet_email    = $3,
+            raynet_api_pass = COALESCE($4, raynet_api_pass),
+            updated_at      = NOW()
+        WHERE id = $1
+        "#,
+        CONFIG_ID,
+        instance,
+        email,
+        api_pass, // Option<String>: None = ponechat uložený klíč
+    )
+    .execute(&state.pool)
+    .await {
+        Ok(r) if r.rows_affected() == 1 => Redirect::to("/raynet?ulozeno=1").into_response(),
+        Ok(_) => {
+            eprintln!("scraper_config s id = {} neexistuje, nic se neuložilo", CONFIG_ID);
+            Redirect::to("/raynet?chyba=ulozeni").into_response()
+        }
+        Err(e) => {
+            eprintln!("Uložení Raynet údajů selhalo: {e:?}");
+            Redirect::to("/raynet?chyba=ulozeni").into_response()
+        }
+    }
+}
+
+pub async fn raynet_page(State(state): State<AppState>, Query(params): Query<HashMap<String, String>>) -> AxumResponse {
+
+    let raynet_data = match sqlx::query_as!(
+    RaynetSetup,
+    r#"
+    SELECT raynet_email, raynet_api_pass, raynet_instance
+    FROM scraper_config WHERE id = 1
+    "#
+    )
+    .fetch_one(&state.pool)
+    .await {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::error!(chyba = ?e, "Načtení Raynet údajů selhalo");
+            return (StatusCode::INTERNAL_SERVER_ERROR, "chyba databáze").into_response();
+        }
+    };
+
+    let context = context! {
+        raynet => &raynet_data,
+        ulozeno => &params.contains_key("ulozeno"),
+        chyba => &params.get("chyba").map(String::as_str).unwrap_or(""),
+    };
+    
+    match state.tera.render("raynet.html", &context) {
+        Ok(html) => Html(html).into_response(),
+        Err(err) => {
+            eprintln!("Tera error: {:?}", err);
+            Html(format!("Chyba: {}", err)).into_response()
+        }
+    }
 }

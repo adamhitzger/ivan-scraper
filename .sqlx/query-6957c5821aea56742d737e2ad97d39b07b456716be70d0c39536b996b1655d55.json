@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE scraper_config\n        SET raynet_instance = $2,\n            raynet_email    = $3,\n            raynet_api_pass = COALESCE($4, raynet_api_pass),\n            updated_at      = NOW()\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6957c5821aea56742d737e2ad97d39b07b456716be70d0c39536b996b1655d55"
+}

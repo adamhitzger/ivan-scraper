@@ -3,7 +3,10 @@ mod routes;
 mod types; 
 use crate::{
     config::Config, routes::{
-        apify_webhook, auth_middleware, delete_record, download_file, health, hromadne_smazat, html_page, login, login_page, nastaveni_page, nastaveni_save, provozovna_detail, run_cron_job, scrape_now, set_kontakt, set_kontaktovane, set_poznamka, set_smluvene, vyber_zmena,
+        apify_webhook, auth_middleware, delete_record, download_file, health, hromadne_smazat, 
+        html_page, login, login_page, nastaveni_page, nastaveni_save, provozovna_detail, run_cron_job, 
+        scrape_now, set_kontakt, set_kontaktovane, set_poznamka, set_smluvene, vyber_zmena,save_raynet,
+        raynet_page
     }
 };
 use anyhow::Result;
@@ -104,6 +107,8 @@ async fn main() -> Result<()> {
     .route("/nastaveni", get(nastaveni_page))
     .route("/nastaveni", post(nastaveni_save))
     .route("/scrape-now", post(scrape_now))
+    .route("/raynet", get(raynet_page))
+    .route("/save-raynet", post(save_raynet))
     .route_layer(middleware::from_fn_with_state(state.clone(), auth_middleware));
 
     let app: Router = Router::new()
