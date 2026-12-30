@@ -8,7 +8,7 @@ use axum::{
 use tokio_cron_scheduler::Job;
 use chrono_tz::Europe::Prague;
 use tracing::{info, warn,error};
-use std::{collections::{BTreeSet, HashMap, HashSet}, eprintln, error::Error, println, sync::LazyLock, time::{Duration, Instant}};
+use std::{collections::{BTreeSet, HashMap, HashSet}, eprintln, error::Error, format, println, sync::LazyLock, time::{Duration, Instant}};
 use tower_sessions::Session;
 use serde_json::{
     Value,
@@ -22,7 +22,7 @@ use reqwest::{
     Method,
 };
 use sqlx::PgPool;
-use crate::{AppState, types::{ApifyWebhook, Place, Provozovna, ProvozovnaExport, RaynetSetup}};
+use crate::{AppState, types::{ApifyWebhook, Place, Provozovna, ProvozovnaExport, RaynetConfigRes, RaynetSetup}};
 use tera::{
     Context, context
 };
@@ -46,7 +46,6 @@ pub async fn send_kontakty_email(
     let email = Message::builder()
         .from("ikt2stupen@gmail.com".parse()?)
         .to(recipient.parse()?)
-        .to("ivan@califarms.cz".parse()?)
         .subject(format!("Nové kontakty — {} firem", nove_kontakty.len()))
         .header(ContentType::TEXT_HTML)
         .body(html)?;
@@ -466,7 +465,7 @@ async fn get_data_from_popup(
     let query = format!(
         r#"
         SELECT
-            p.id, p.nazev, p.mesto, p.telefon, p.web,
+            p.id, p.nazev, p.mesto, p.telefon, p.web, p.country_code,
             COALESCE(
                 array_agg(e.email ORDER BY e.email) FILTER (WHERE e.email IS NOT NULL),
                 '{{}}'
@@ -499,13 +498,150 @@ async fn get_data_from_popup(
         .await
 }
 
+async fn save_to_raynet(data: &[ProvozovnaExport], state: &AppState) -> RaynetConfigRes {
+    if data.is_empty()  {
+        return RaynetConfigRes {
+            success: false,
+            sent: 0,
+            message: "chyba=nodata".to_string()
+        }
+    };
+    
+    let mut _odeslane: u32 = 0;
+    let raynet_data = match sqlx::query_as!(
+    RaynetSetup,
+    r#"
+    SELECT raynet_email, raynet_api_pass, raynet_instance
+    FROM scraper_config WHERE id = 1
+    "#
+    )
+    .fetch_one(&state.pool)
+    .await {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::error!(chyba = ?e, "Načtení Raynet údajů selhalo");
+            return RaynetConfigRes{
+                    success: false,
+                    sent: 0,
+                    message: "chyba=nacteni".to_string()
+                }       
+        }
+    };
+
+    let _api_pass = raynet_data.raynet_api_pass;
+    let _email= raynet_data.raynet_email;
+    let _instance= raynet_data.raynet_instance;
+
+    let Some(_api_pass) = _api_pass else {
+        return RaynetConfigRes{
+                    success: false,
+                    sent: 0,
+                    message: "chyba=apipass".to_string()
+        }  
+    };
+
+    let Some(_email) = _email else {
+        return RaynetConfigRes{
+                    success: false,
+                    sent: 0,
+                    message: "chyba=email".to_string()
+        }  
+    };
+
+    let Some(_instance) = _instance else {
+        return RaynetConfigRes{
+                    success: false,
+                    sent: 0,
+                    message: "chyba=instance".to_string()
+        }  
+    };
+
+   for (_i,p) in data.iter().enumerate() {
+        
+        let json_data: Value = json!({
+            "name": p.nazev,
+            "rating": "A",
+            "state": "A_POTENTIAL",
+            "role": "A_SUBSCRIBER",
+            "addresses": [
+            {
+                "address": {
+                    "name": "Sídlo klienta",
+                    "street": "",
+                    "city": p.mesto,
+                    "province": "",
+                    "zipCode": "",
+                    "country": p.country_code,
+                    "lat": 0,
+                    "lng": 0
+                },
+            "contactInfo": {
+                "email": p.emaily.get(0),
+                "email2": p.emaily.get(1),
+                "fax": "",
+                "otherContact": "",
+                "tel1": p.telefon,
+                "tel1Type": "",
+                "tel2": "",
+                "tel2Type": "",
+                "www": p.web,
+                "doNotSendMM": false
+                },
+            }
+            ],
+        });
+        println!("Json data: {:#?}", &json_data);
+        /*let res = match state.http // nebo reqwest::Client::new()
+            .put("https://app.raynet.cz/api/v2/company/")
+            .basic_auth(&email, Some(&api_pass))
+            .header("X-Instance-Name", &instance)
+            .json(&json_data)
+            .send()
+            .await {
+                Ok(r) => {
+                    let status = r.status();
+                    if status.is_success() {
+                        odeslane+=1;
+                        r
+                    } else {
+                        let telo = r.text().await.unwrap_or_default();
+                        tracing::warn!(%status, %telo, "Raynet odmítl záznam");
+
+                        if status == 401 || status == 403 || status == 429 {
+                        return RaynetConfigRes { 
+                            success: false, 
+                            sent: odeslane, 
+                            message: "chyba=clienterror".into()
+                            }
+                        }  
+                        continue
+                    }
+                },
+                Err(e) => {
+                    tracing::error!(chyba = ?e, "Raynet PUT selhal");
+                    return RaynetConfigRes{
+                            success: false,
+                            sent: odeslane,
+                            message: "chyba=selhani".into()
+                    }
+                }
+            };*/
+    } 
+    
+    return RaynetConfigRes{
+            success: true,
+            sent: _odeslane,
+            message: "ulozeno=1".into()
+    }
+}
+
 fn do_xlsx(data: &[ProvozovnaExport]) -> Result<Vec<u8>, XlsxError> {
     let mut wb = Workbook::new();
     let sheet = wb.add_worksheet().set_name("Provozovny")?;
 
     let hlavicka = Format::new().set_bold().set_background_color("D9D9D9");
 
-    for (i, nazev) in ["Název", "Město", "Telefon", "Web", "E-maily"].iter().enumerate() {
+    for (i, nazev) in ["Název", "Město", "Telefon", "Web", "E-maily", "Kód země"].iter().enumerate() {
         sheet.write_string_with_format(0, i as u16, *nazev, &hlavicka)?;
     }
 
@@ -516,6 +652,7 @@ fn do_xlsx(data: &[ProvozovnaExport]) -> Result<Vec<u8>, XlsxError> {
         sheet.write_string(r, 2, p.telefon.as_deref().unwrap_or(""))?;
         sheet.write_string(r, 3, p.web.as_deref().unwrap_or(""))?;
         sheet.write_string(r, 4, &p.emaily.join("; "))?;
+        sheet.write_string(r, 5, p.country_code.as_deref().unwrap_or(""))?;
     }
 
     sheet.set_freeze_panes(1, 0)?;
@@ -1417,6 +1554,15 @@ pub async fn download_file(State(state): State<AppState>, session: Session, Form
                 ],
                 telo,
             ).into_response()
+        }
+        "raynet" => {
+            let save = save_to_raynet(&data, &state).await;
+            if !save.success{
+                let route = format!("/?chyba={}", save.message).to_string();
+                Redirect::to(&route).into_response()
+            } else {
+                Redirect::to("/").into_response()
+            }
         }
     _ => (StatusCode::BAD_REQUEST, "neznámý formát").into_response(),
     }

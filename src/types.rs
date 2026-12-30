@@ -72,11 +72,19 @@ pub struct ProvozovnaExport {
     pub telefon: Option<String>,
     pub web: Option<String>,
     pub emaily: Vec<String>,
+    pub country_code: Option<String>,
 }
 
-#[derive(serde::Serialize, Deserialize)]
+#[derive(serde::Serialize, Deserialize, Debug)]
 pub struct RaynetSetup {
     pub raynet_email : Option<String>,
     pub raynet_api_pass : Option<String>,
     pub raynet_instance : Option<String>,
+}
+
+#[derive(serde::Serialize, Deserialize, Debug)]
+pub struct RaynetConfigRes{
+    pub success: bool,
+    pub sent: u32,
+    pub message: String,
 }
